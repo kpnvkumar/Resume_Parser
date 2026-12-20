@@ -1,15 +1,26 @@
+import os
 import pandas as pd
 
-def calculate_accuracy(skill_resumes, skills, dataset_path='resume_dataset.csv'):
-    # Load the resume dataset
+
+def calculate_accuracy(skill_resumes, skills, dataset_path="resume_dataset.csv"):
+    """Return a simple match percentage based on the loaded dataset size.
+
+    The original project called this "accuracy". It compares how many uploaded
+    resumes matched the requested skills against the total rows in the dataset.
+    """
+    if not os.path.exists(dataset_path):
+        print(f"Dataset not found at {dataset_path}; skipping accuracy calculation.")
+        return 0.0
+
     data = pd.read_csv(dataset_path)
-
-    # Filter resumes based on the provided skills and calculate the total matches
     total_resumes = len(data)
-    matching_resumes = 0
-    for skill in skills:
-        matching_resumes += len(skill_resumes.get(skill.lower(), []))
 
-    # Calculate accuracy as a percentage of matching resumes
-    accuracy = (matching_resumes / total_resumes) * 100 if total_resumes > 0 else 0
-    return accuracy
+    matched_files = set()
+    for resumes in (skill_resumes or {}).values():
+        for name in resumes or []:
+            matched_files.add(name)
+
+    matching_resumes = len(matched_files)
+    if total_resumes == 0:
+        return 0.0
+    return (matching_resumes / total_resumes) * 100

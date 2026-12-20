@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resume Parser - Review Resumes</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { min-height: 100vh; background: #f4f7fb; color: #333; padding: 24px; }
+        .container { max-width: 1100px; margin: 0 auto; background: #fff; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.08); padding: 24px; }
+        h1 { color: #2C3E50; margin-bottom: 8px; }
+        .sub { color: #666; margin-bottom: 20px; }
+        .layout { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 20px; align-items: start; }
+        .list { border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; }
+        .row { display: grid; grid-template-columns: 42px 1fr auto; gap: 10px; padding: 14px; border-bottom: 1px solid #eee; align-items: start; }
+        .row:last-child { border-bottom: none; }
+        .row.hidden { display: none; }
+        .name { font-weight: 600; color: #1f2937; word-break: break-word; }
+        .meta { font-size: 13px; color: #666; margin-top: 4px; }
+        .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .btn { display: inline-block; padding: 10px 16px; background: #2C3E50; color: #fff; border: none; border-radius: 4px; font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none; }
+        .btn:hover { background: #1A252F; }
+        .btn.secondary { background: #e5e7eb; color: #1f2937; }
+        .btn.secondary:hover { background: #d1d5db; }
+        .btn.small { padding: 7px 10px; font-size: 12px; }
+        .btn.danger { background: #fee2e2; color: #991b1b; }
+        .btn.danger:hover { background: #fecaca; }
+        .preview-panel { border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; min-height: 520px; background: #fafafa; }
+        .preview-head { padding: 12px 14px; border-bottom: 1px solid #e5e7eb; background: #fff; font-weight: 600; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+        .preview-title { font-size: 14px; color: #374151; word-break: break-word; }
+        .preview-frame { width: 100%; height: 520px; border: 0; background: #fff; }
+        .preview-empty { padding: 24px; color: #666; }
+        .footer { margin-top: 20px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+        .count { color: #555; font-size: 14px; }
+        .empty { padding: 24px; color: #666; }
+        .topbar { margin-bottom: 16px; display: flex; gap: 10px; flex-wrap: wrap; }
+        @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .preview-frame { height: 420px; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Review Selected Resumes</h1>
+        <p class="sub">Skills: <strong>{{ skills|join(', ') if skills else 'None' }}</strong>. Preview resumes, uncheck or remove any you don't want, then continue to email.</p>
+
+        {% if matched %}
+        <form action="{{ url_for('confirm_selection') }}" method="post" id="reviewForm">
+            <div class="topbar">
+                <button type="button" class="btn secondary small" onclick="setAll(true)">Select all</button>
+                <button type="button" class="btn secondary small" onclick="setAll(false)">Clear all</button>
+            </div>
+            <div class="layout">
+                <div class="list" id="resumeList">
+                    {% for item in matched %}
+                    <div class="row" id="row-{{ loop.index }}">
+                        <div>
+                            <input type="checkbox" name="selected" value="{{ item.filename }}" checked onchange="updateCount()" aria-label="Select {{ item.filename }}">
+                        </div>
+                        <div>
+                            <div class="name">{{ item.filename }}</div>
+                            <div class="meta">
+                                {% if item.emails %}
+                                    Emails: {{ item.emails|join(', ') }}
+                                {% else %}
+                                    No email found in this resume
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="actions">
+                            <button type="button" class="btn secondary small" onclick="previewResume('{{ url_for('preview_file', filename=item.filename) }}', '{{ item.filename|e }}')">Preview</button>
+                            <a class="btn secondary small" href="{{ url_for('download_file', filename=item.filename) }}" target="_blank">Open</a>
+                            <button type="button" class="btn danger small" onclick="removeResume('row-{{ loop.index }}')">Remove</button>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+
+                <div class="preview-panel">
+                    <div class="preview-head">
+                        <span>Preview</span>
+                        <span class="preview-title" id="previewTitle">Select a resume to preview</span>
+                    </div>
+                    <div id="previewEmpty" class="preview-empty">Click "Preview" on a resume to view it here. PDFs are shown directly; DOCX files are shown as extracted text.</div>
+                    <iframe id="previewFrame" class="preview-frame" style="display:none;" title="Resume preview"></iframe>
+                </div>
+            </div>
+
+            <div class="footer">
+                <div class="count"><span id="selectedCount">0</span> resume(s) selected</div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <a class="btn secondary" href="{{ url_for('index') }}">Back</a>
+                    <button type="submit" class="btn">Next: Email</button>
+                </div>
+            </div>
+        </form>
+        {% else %}
+            <div class="empty">
+                <p>No resumes matched the selected skills.</p>
+                <p style="margin-top:14px;"><a class="btn" href="{{ url_for('index') }}">Back to upload</a></p>
+            </div>
+        {% endif %}
+    </div>
+
+    <script>
+        function previewResume(url, name) {
+            document.getElementById('previewTitle').textContent = name;
+            document.getElementById('previewEmpty').style.display = 'none';
+            const frame = document.getElementById('previewFrame');
+            frame.style.display = 'block';
+            frame.src = url;
+        }
+        function removeResume(rowId) {
+            const row = document.getElementById(rowId);
+            if (!row) return;
+            const cb = row.querySelector('input[type="checkbox"]');
+            if (cb) cb.checked = false;
+            row.classList.add('hidden');
+            updateCount();
+        }
+        function setAll(checked) {
+            document.querySelectorAll('#resumeList input[type="checkbox"]').forEach(cb => {
+                const row = cb.closest('.row');
+                if (row && row.classList.contains('hidden')) return;
+                cb.checked = checked;
+            });
+            updateCount();
+        }
+        function updateCount() {
+            const count = document.querySelectorAll('#resumeList input[type="checkbox"]:checked').length;
+            document.getElementById('selectedCount').textContent = count;
+        }
+        document.getElementById('reviewForm')?.addEventListener('submit', function (e) {
+            const count = document.querySelectorAll('#resumeList input[type="checkbox"]:checked').length;
+            if (count === 0) {
+                e.preventDefault();
+                alert('Select at least one resume to continue (or go back).');
+            }
+        });
+        updateCount();
+    </script>
+</body>
+</html>

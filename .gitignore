@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+uploads/*
+!uploads/.gitkeep
+.env
+Scripts/
+Lib/
+Include/
+pyvenv.cfg
